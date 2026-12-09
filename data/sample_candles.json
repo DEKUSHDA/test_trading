@@ -1,0 +1,272 @@
+[
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-01T22:00:00",
+    "open": 100.0,
+    "high": 100.8,
+    "low": 99.2,
+    "close": 100.0,
+    "volume": 1000000
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-02T22:00:00",
+    "open": 100.5,
+    "high": 101.8,
+    "low": 99.7,
+    "close": 101.0,
+    "volume": 1001500
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-05T22:00:00",
+    "open": 101.5,
+    "high": 102.8,
+    "low": 100.7,
+    "close": 102.0,
+    "volume": 1003000
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-06T22:00:00",
+    "open": 101.5,
+    "high": 102.3,
+    "low": 100.2,
+    "close": 101.0,
+    "volume": 1004500
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-07T22:00:00",
+    "open": 100.5,
+    "high": 101.3,
+    "low": 99.2,
+    "close": 100.0,
+    "volume": 1006000
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-08T22:00:00",
+    "open": 101.5,
+    "high": 103.8,
+    "low": 100.7,
+    "close": 103.0,
+    "volume": 1007500
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-09T22:00:00",
+    "open": 102.5,
+    "high": 103.3,
+    "low": 101.2,
+    "close": 102.0,
+    "volume": 1009000
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-12T22:00:00",
+    "open": 101.5,
+    "high": 102.3,
+    "low": 100.2,
+    "close": 101.0,
+    "volume": 1010500
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-13T22:00:00",
+    "open": 100.5,
+    "high": 101.3,
+    "low": 99.2,
+    "close": 100.0,
+    "volume": 1012000
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-14T22:00:00",
+    "open": 99.5,
+    "high": 100.3,
+    "low": 98.2,
+    "close": 99.0,
+    "volume": 1013500
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-15T22:00:00",
+    "open": 98.5,
+    "high": 99.3,
+    "low": 97.2,
+    "close": 98.0,
+    "volume": 1015000
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-16T22:00:00",
+    "open": 97.5,
+    "high": 98.3,
+    "low": 96.2,
+    "close": 97.0,
+    "volume": 1016500
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-19T22:00:00",
+    "open": 98.0,
+    "high": 99.8,
+    "low": 97.2,
+    "close": 99.0,
+    "volume": 1018000
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-20T22:00:00",
+    "open": 99.5,
+    "high": 100.8,
+    "low": 98.7,
+    "close": 100.0,
+    "volume": 1019500
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-21T22:00:00",
+    "open": 100.5,
+    "high": 101.8,
+    "low": 99.7,
+    "close": 101.0,
+    "volume": 1021000
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-22T22:00:00",
+    "open": 100.5,
+    "high": 101.3,
+    "low": 99.2,
+    "close": 100.0,
+    "volume": 1022500
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-23T22:00:00",
+    "open": 99.5,
+    "high": 100.3,
+    "low": 98.2,
+    "close": 99.0,
+    "volume": 1024000
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-26T22:00:00",
+    "open": 98.5,
+    "high": 99.3,
+    "low": 97.2,
+    "close": 98.0,
+    "volume": 1025500
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-27T22:00:00",
+    "open": 97.5,
+    "high": 98.3,
+    "low": 96.2,
+    "close": 97.0,
+    "volume": 1027000
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-28T22:00:00",
+    "open": 99.5,
+    "high": 102.8,
+    "low": 98.7,
+    "close": 102.0,
+    "volume": 1028500
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-29T22:00:00",
+    "open": 102.5,
+    "high": 103.8,
+    "low": 101.7,
+    "close": 103.0,
+    "volume": 1030000
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-10-30T22:00:00",
+    "open": 103.5,
+    "high": 104.8,
+    "low": 102.7,
+    "close": 104.0,
+    "volume": 1031500
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-11-02T22:00:00",
+    "open": 103.5,
+    "high": 104.3,
+    "low": 102.2,
+    "close": 103.0,
+    "volume": 1033000
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-11-03T22:00:00",
+    "open": 102.5,
+    "high": 103.3,
+    "low": 101.2,
+    "close": 102.0,
+    "volume": 1034500
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-11-04T22:00:00",
+    "open": 101.5,
+    "high": 102.3,
+    "low": 100.2,
+    "close": 101.0,
+    "volume": 1036000
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-11-05T22:00:00",
+    "open": 100.5,
+    "high": 101.3,
+    "low": 99.2,
+    "close": 100.0,
+    "volume": 1037500
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-11-06T22:00:00",
+    "open": 99.5,
+    "high": 100.3,
+    "low": 98.2,
+    "close": 99.0,
+    "volume": 1039000
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-11-09T22:00:00",
+    "open": 100.0,
+    "high": 101.8,
+    "low": 99.2,
+    "close": 101.0,
+    "volume": 1040500
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-11-10T22:00:00",
+    "open": 101.5,
+    "high": 102.8,
+    "low": 100.7,
+    "close": 102.0,
+    "volume": 1042000
+  },
+  {
+    "symbol": "AAPL",
+    "timestamp": "2026-11-11T22:00:00",
+    "open": 102.5,
+    "high": 103.8,
+    "low": 101.7,
+    "close": 103.0,
+    "volume": 1043500
+  }
+]
