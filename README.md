@@ -1,0 +1,2 @@
+# tradingbot_tg_424
+Danil_Saleh_Alex_Dennis
