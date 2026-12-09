@@ -220,4 +220,10 @@ marimo/_lsp/
 __marimo__/
 
 # Streamlit
-.streamlit/secrets.toml
+.streamlit/secrets.toml  
+
+# Lokale Datenbank & sensible Dateien
+*.db
+*.sqlite3
+APIs_keys.txt
+.env 
