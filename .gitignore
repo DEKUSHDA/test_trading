@@ -1,6 +1,28 @@
+# API-Zugangsdaten
 .env
+.env.*
+!.env.example
+
+# Virtuelle Python-Umgebung
 .venv/
+venv/
+
+# Python-Cache
 __pycache__/
-.pytest_cache/
-bot_data/
 *.pyc
+.pytest_cache/
+
+# Datenbanken
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+bot_data/
+
+# Logs
+*.log
+
+# Entwicklungsumgebung
+.vscode/
+.idea/

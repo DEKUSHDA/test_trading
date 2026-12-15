@@ -1,0 +1,9 @@
+  -- KI laufen lassen 
+
+python auto_trader.py once --ai --execute-demo -- Einmaliger Test mit Binance Demo
+
+python auto_trader.py run --ai --execute-demo -- Dauerhaft laufen lassen
+
+python test_all_orders.py --execute-demo -- Test , jeder Order wird hingeschickt
+
+python -m streamlit run balance_dashboard.py-- Dashboard aufrufen
