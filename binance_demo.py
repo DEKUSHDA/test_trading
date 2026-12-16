@@ -127,7 +127,7 @@ class BinanceDemo:
     # Allgemeiner Kerzenabruf
     # ----------------------------------------
 
-    def klines(self, symbol, interval="1m", limit=120):
+    def klines(self, symbol, interval="1h", limit=120):
         """Lädt historische Kerzen von Binance Spot Demo."""
 
         if not 1 <= limit <= 1000:
@@ -175,7 +175,7 @@ class BinanceDemo:
 
         rows = self.klines(
             symbol,
-            interval="1m",
+            interval="1h",
             limit=limit + 1
         )
 
