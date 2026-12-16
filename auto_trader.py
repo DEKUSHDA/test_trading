@@ -35,7 +35,7 @@ TAKE_PROFIT = Decimal("0.06")
 INTERVAL_SECONDS = 600
 MIN_AI_CONFIDENCE = Decimal("0.80")
 AI_CANDLE_COUNT = 200
-AI_CANDLE_INTERVAL = "1h"
+AI_CANDLE_INTERVAL = "5m"  # Zwei Kerzen ergeben 10 Minuten
 last_ai_analysis = {}
 
 
@@ -55,10 +55,32 @@ def to_candles(rows, symbol):
             high=float(row[2]),
             low=float(row[3]),
             close=float(row[4]),
-            volume=int(float(row[5])),
+            volume=float(row[5]),
         )
         for row in rows
     ]
+
+
+def aggregate_10m(rows, now_ms):
+    """Nur vollständige, UTC-ausgerichtete 10-Minuten-Kerzen."""
+    groups = {}
+    for row in rows:
+        start = int(row[0])
+        if int(row[6]) < now_ms:
+            groups.setdefault(start // 600000 * 600000, {})[start] = row
+    result = []
+    for start, group in sorted(groups.items()):
+        if start not in group or start + 300000 not in group:
+            continue
+        a, b = group[start], group[start + 300000]
+        if int(a[6]) != start + 299999 or int(b[6]) != start + 599999:
+            continue
+        result.append([
+            start, a[1], str(max(Decimal(a[2]), Decimal(b[2]))),
+            str(min(Decimal(a[3]), Decimal(b[3]))), b[4],
+            str(Decimal(a[5]) + Decimal(b[5])), int(b[6]),
+        ])
+    return result
 
 
 def summary(api):
@@ -321,16 +343,20 @@ def cycle_ai(api, state, execute):
 
             position = state.position(symbol)
 
-            # 201 Kerzen abrufen, laufende Kerze herausfiltern.
-            rows = api.klines(
+            # 403 Fünfminutenkerzen für 200 vollständige Zehnminutenkerzen.
+            now_ms = api.server_time()
+            raw_rows = api.klines(
                 symbol, interval=AI_CANDLE_INTERVAL,
-                limit=AI_CANDLE_COUNT + 1,
+                limit=AI_CANDLE_COUNT * 2 + 3,
             )
-            now_ms = int(time.time() * 1000)
-            rows = sorted(
-                (row for row in rows if int(row[6]) < now_ms),
-                key=lambda row: int(row[6]),
-            )[-AI_CANDLE_COUNT:]
+            rows = aggregate_10m(raw_rows, now_ms)[-AI_CANDLE_COUNT:]
+            if any(int(b[0]) - int(a[0]) != 600000
+                   for a, b in zip(rows, rows[1:])):
+                print(f"{symbol}: Lücken in historischen Kerzen.")
+                continue
+            if rows and int(rows[-1][6]) != now_ms // 600000 * 600000 - 1:
+                print(f"{symbol}: Neueste 10-Minuten-Kerze fehlt.")
+                continue
 
             if len(rows) < AI_CANDLE_COUNT:
                 print(f"{symbol}: Zu wenige Kerzen: {len(rows)}/{AI_CANDLE_COUNT}")
@@ -339,7 +365,7 @@ def cycle_ai(api, state, execute):
             last_closed = int(rows[-1][6])
             analysis_key = (last_closed, bool(position))
             if last_ai_analysis.get(symbol) == analysis_key:
-                print(f"{symbol}: Stundenkerze bereits analysiert.")
+                print(f"{symbol}: 10-Minuten-Kerze bereits analysiert.")
                 continue
 
             candles = to_candles(rows, symbol)
@@ -396,7 +422,7 @@ def cycle_ai(api, state, execute):
                 if last_closed <= last_bought:
                     print(
                         f"{symbol}: BUY für diese "
-                        "Stundenkerze bereits verarbeitet."
+                        "10-Minuten-Kerze bereits verarbeitet."
                     )
                     continue
 
