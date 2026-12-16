@@ -32,7 +32,7 @@ BUY_USDT = Decimal("15")
 STOP_LOSS = Decimal("0.03")
 TAKE_PROFIT = Decimal("0.06")
 
-INTERVAL_SECONDS = 300
+INTERVAL_SECONDS = 600
 MIN_AI_CONFIDENCE = Decimal("0.70")
 
 
