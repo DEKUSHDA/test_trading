@@ -1,280 +1,551 @@
 
 import json
 import os
+import time
+import re
+import math
 
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types, errors
 
-# API-Schlüssel und Modelle aus .env laden
+# Umgebungsvariablen laden
 load_dotenv()
+
+# ==========================================
+# KONFIGURATION
+# ==========================================
 
 ALLOWED_ACTIONS = {"BUY", "SELL", "HOLD"}
 
+MIN_CONFIDENCE = 0.80
+
+# Anzahl historischer Kerzen
+CANDLE_COUNT = 200
+
+# Vorübergehend gesperrte Gemini-Modelle
+blocked_models = {}
+
+
+# ==========================================
+# HOLD-ENTSCHEIDUNG
+# ==========================================
+
+def hold_response(reason):
+    return {
+        "action": "HOLD",
+        "confidence": 0.0,
+        "reason": reason[:300],
+    }
+
+
+# ==========================================
+# API-WARTEZEIT ERMITTELN
+# ==========================================
+
+def get_retry_delay(exc):
+    error_text = str(exc)
+
+    match = re.search(
+        r"retryDelay['\"]?\s*:\s*['\"](\d+(?:\.\d+)?)s",
+        error_text
+    )
+
+    if match:
+        return max(60, math.ceil(float(match.group(1))))
+
+    # Standardwert: 60 Minuten
+    return 3600
+
+
+# ==========================================
+# KI-MARKTANALYSE
+# ==========================================
 
 def analyze_market(symbol, candles, has_position=False):
-    """Gemini analysiert Marktdaten und liefert BUY/SELL/HOLD."""
+    """Gemini analysiert historische Kryptowährungsdaten."""
 
     api_key = os.getenv("GEMINI_API_KEY")
 
     if not api_key:
-        raise RuntimeError("GEMINI_API_KEY fehlt in .env")
+        raise RuntimeError(
+            "GEMINI_API_KEY fehlt in .env"
+        )
 
-    # Timeout: 15 Sekunden pro Anfrage
-    client = genai.Client(
-        api_key=api_key,
-        http_options=types.HttpOptions(timeout=15000),
-    )
+    # ======================================
+    # MARKTDATEN VORBEREITEN
+    # ======================================
 
-    # Letzte 30 Kerzen vorbereiten
     market_data = [
         {
-            "close": c.close,
-            "high": c.high,
-            "low": c.low,
-            "volume": c.volume,
+            "close": float(c.close),
+            "high": float(c.high),
+            "low": float(c.low),
+            "volume": float(c.volume),
         }
-        for c in candles[-30:]
+        for c in candles[-CANDLE_COUNT:]
     ]
 
-    if len(market_data) < 10:
-        raise ValueError("Zu wenige Kerzen für die KI-Analyse")
+    if len(market_data) < CANDLE_COUNT:
+        return hold_response(
+            f"Zu wenige Kerzen: "
+            f"{len(market_data)}/{CANDLE_COUNT}"
+        )
 
-    # Verbesserter Prompt für Gemini
-prompt = f"""
-Du bist ein konservativer Marktanalyst für den
-algorithmischen Kryptowährungshandel im Spot-Markt.
+    if any(
+        not math.isfinite(value)
+        for candle in market_data
+        for value in candle.values()
+    ):
+        return hold_response("Ungültige Marktdaten.")
 
-Dein Ziel ist es, nachvollziehbare Handelsentscheidungen
-zu treffen, unnötige Transaktionen zu vermeiden und
-das Risiko von Kapitalverlusten zu reduzieren.
+    if any(
+        candle["low"] <= 0
+        or candle["high"] < candle["low"]
+        or not candle["low"] <= candle["close"] <= candle["high"]
+        or candle["volume"] < 0
+        for candle in market_data
+    ):
+        return hold_response("Unplausible Marktdaten.")
 
-==============================
-MARKTDATEN
-==============================
+    # ======================================
+    # ZUSÄTZLICHE MARKTINFORMATIONEN
+    # ======================================
 
-Symbol: {symbol}
-Bestehende Bot-Position: {has_position}
-Historische Marktdaten: {json.dumps(market_data)}
+    closes = [c["close"] for c in market_data]
 
-==============================
-MARKTANALYSE
-==============================
+    current_price = closes[-1]
+    first_price = closes[0]
 
-Analysiere die verfügbaren Daten hinsichtlich:
+    price_change = (
+        (current_price - first_price)
+        / first_price
+    ) * 100
 
-1. Kurzfristiger und übergeordneter Kurstrend.
-2. Veränderungen der Schlusskurse.
-3. Stärke und Nachhaltigkeit der Kursbewegungen.
-4. Möglicher Trendumkehr.
-5. Handelsvolumen, sofern vorhanden.
-6. Volatilität und ungewöhnlicher Kursschwankungen.
-7. Unterstützungs- und Widerstandsbereichen,
-   sofern ausreichend Daten vorhanden sind.
-8. Verhältnis zwischen potenziellem Gewinn und Risiko.
-9. Möglicher Fehlsignale.
-10. Auswirkungen von Handelsgebühren.
+    sma_20 = sum(closes[-20:]) / 20
+    sma_50 = sum(closes[-50:]) / 50
+    sma_200 = sum(closes[-200:]) / 200
 
-Verwende ausschließlich die bereitgestellten Daten.
-Erfinde keine fehlenden Informationen.
+    highest_price = max(
+        c["high"] for c in market_data
+    )
 
-==============================
-BUY-REGELN
-==============================
+    lowest_price = min(
+        c["low"] for c in market_data
+    )
 
-Ein BUY-Signal ist nur erlaubt, wenn:
+    average_volume = sum(
+        c["volume"] for c in market_data
+    ) / len(market_data)
 
-- Keine bestehende Bot-Position vorhanden ist.
-- Mehrere unabhängige Hinweise für steigende
-  Kurse sprechen.
-- Ein stabiler Aufwärtstrend oder eine bestätigte
-  Trendumkehr erkennbar ist.
-- Der Kauf nicht ausschließlich auf einer einzelnen
-  positiven Kerze basiert.
-- Der Kurs nicht gerade unkontrolliert stark steigt.
-- Das potenzielle Gewinn-Risiko-Verhältnis
-  ausreichend erscheint.
-- Keine deutlichen widersprüchlichen Signale vorliegen.
+    recent_volume = sum(
+        c["volume"] for c in market_data[-10:]
+    ) / 10
 
-Kaufe niemals ausschließlich deshalb, weil der
-Kurs gefallen ist.
+    market_summary = {
+        "current_price": current_price,
+        "price_change_percent": round(price_change, 4),
+        "sma_20": sma_20,
+        "sma_50": sma_50,
+        "sma_200": sma_200,
+        "highest_price": highest_price,
+        "lowest_price": lowest_price,
+        "average_volume": average_volume,
+        "recent_volume": recent_volume,
+    }
 
-Kaufe nicht aus Angst, eine Kursbewegung zu verpassen.
+    print(
+        f"{symbol}: Analyse von "
+        f"{len(market_data)} Kerzen",
+        flush=True,
+    )
 
-==============================
-SELL-REGELN
-==============================
+    # ======================================
+    # PROMPT FÜR GEMINI
+    # ======================================
 
-Ein SELL-Signal ist nur erlaubt, wenn:
+    prompt = f"""
+    Du bist ein konservativer Marktanalyst für den
+    algorithmischen Kryptowährungshandel im Spot-Markt.
 
-- Eine bestehende Bot-Position vorhanden ist.
-- Eine deutliche Verschlechterung der Marktsituation
-  erkennbar ist.
-- Mehrere Hinweise auf einen Abwärtstrend oder
-  eine negative Trendumkehr vorliegen.
-- Eine bisherige Aufwärtsbewegung erkennbar an
-  Stärke verliert und weitere Verkaufssignale vorliegen.
-- Das Risiko weiterer Kursverluste ausreichend
-  begründet werden kann.
+    Dein Ziel ist es, nachvollziehbare Handelsentscheidungen
+    zu treffen, unnötige Transaktionen zu vermeiden und
+    Risiken zu reduzieren.
 
-Verkaufe nicht ausschließlich aufgrund einer
-einzelnen negativen Kerze.
+    ==================================
+    MARKTDATEN
+    ==================================
 
-Verkaufe nicht aufgrund normaler kurzfristiger
-Kursschwankungen.
+    Symbol: {symbol}
 
-Ein Verkauf zur Verlustbegrenzung ist auch dann
-zulässig, wenn die Position aktuell im Minus liegt.
+    Bestehende Bot-Position: {has_position}
 
-==============================
-HOLD-REGELN
-==============================
+    Anzahl historischer Kerzen: {len(market_data)}
 
-Entscheide HOLD, wenn:
+    Berechnete Marktindikatoren:
+    {json.dumps(market_summary)}
 
-- Die Marktdaten nicht ausreichend sind.
-- Kein eindeutiger Trend erkennbar ist.
-- Die Signale widersprüchlich sind.
-- Der Markt eine unklare Seitwärtsbewegung zeigt.
-- Die Kursbewegung nicht ausreichend bestätigt ist.
-- Die Volatilität eine zuverlässige Einschätzung
-  verhindert.
-- Keine ausreichend begründete Kauf- oder
-  Verkaufsentscheidung möglich ist.
+    Historische Marktdaten:
+    {json.dumps(market_data)}
 
-HOLD ist die Standardentscheidung bei Unsicherheit.
+    Die Kerzen sind chronologisch sortiert.
+    Die letzte Kerze ist die aktuellste abgeschlossene Kerze.
 
-==============================
-VERBINDLICHE REGELN
-==============================
+    ==================================
+    MARKTANALYSE
+    ==================================
 
-- Ohne bestehende Position niemals SELL.
-- Mit bestehender Position niemals BUY.
-- Keine erfundenen Nachrichten oder Marktdaten.
-- Keine erfundenen technischen Indikatoren.
-- Keine garantierten Gewinnprognosen.
-- Keine Entscheidungen aufgrund von Vermutungen.
-- Berücksichtige die gesamte verfügbare Kursentwicklung.
-- Bevorzuge Qualität statt Quantität der Trades.
-- Erzwinge niemals eine Handelsentscheidung.
-- Die Konfidenz muss zwischen 0.0 und 1.0 liegen.
-- Bei einer Konfidenz unter 0.80 entscheide HOLD.
-- Die Konfidenz beschreibt nur deine subjektive
-  Sicherheit, nicht die tatsächliche Gewinnchance.
-- Behaupte nicht, dass eine Position profitabel ist,
-  wenn der Einstiegspreis nicht bekannt ist.
+    Analysiere:
 
-==============================
-ANTWORTFORMAT
-==============================
+    1. Den kurzfristigen Kurstrend.
+    2. Den übergeordneten Trend im verfügbaren Zeitraum.
+    3. Veränderungen der Schlusskurse.
+    4. Stärke und Nachhaltigkeit der Kursbewegungen.
+    5. Mögliche positive oder negative Trendumkehr.
+    6. Entwicklung des Handelsvolumens.
+    7. Volatilität und ungewöhnliche Kursschwankungen.
+    8. Mögliche Unterstützungs- und Widerstandsbereiche.
+    9. Verhältnis zwischen SMA 20, SMA 50 und SMA 200.
+    10. Mögliche Fehlsignale.
+    11. Potenzielle Risiken eines Einstiegs oder Ausstiegs.
+    12. Bestätigung von Trends durch mehrere Kerzen.
 
-Antworte ausschließlich mit einem gültigen JSON-Objekt.
+    Verwende ausschließlich die bereitgestellten Daten.
+    Erfinde keine fehlenden Informationen.
 
-Verwende keine Markdown-Formatierung.
-Verwende keine zusätzlichen Texte außerhalb des JSON.
+    ==================================
+    BUY-REGELN
+    ==================================
 
-{{
-    "action": "HOLD",
-    "confidence": 0.50,
-    "reason": "Konkrete Begründung anhand der Marktdaten"
-}}
-"""
+    BUY ist nur erlaubt, wenn keine bestehende
+    Bot-Position vorhanden ist.
 
-    # Hauptmodell und Ersatzmodell
+    Bevorzuge BUY, wenn:
+
+    - Ein bestätigter Aufwärtstrend vorliegt.
+    - Mehrere Kerzen eine positive Entwicklung zeigen.
+    - Höhere Hochs und höhere Tiefs erkennbar sind.
+    - Der kurzfristige Trend den übergeordneten
+      Trend unterstützt.
+    - Die gleitenden Durchschnitte eine positive
+      Entwicklung bestätigen.
+    - Das Handelsvolumen die Kursbewegung unterstützt.
+    - Eine positive Trendumkehr ausreichend bestätigt ist.
+    - Keine deutlichen widersprüchlichen Signale vorliegen.
+
+    Vermeide BUY, wenn:
+
+    - Der Kurs bereits ungewöhnlich stark gestiegen ist.
+    - Ein deutlicher Abwärtstrend vorliegt.
+    - Nur eine einzelne positive Kerze vorliegt.
+    - Der Kurs nahe einem starken Widerstand liegt.
+    - Ein möglicher Ausbruch nicht bestätigt wurde.
+    - Die Marktsituation unklar ist.
+    - Der Kauf ausschließlich auf einem Preisrückgang basiert.
+
+    Kaufe niemals ausschließlich deshalb,
+    weil der Kurs gefallen ist.
+
+    ==================================
+    SELL-REGELN
+    ==================================
+
+    SELL ist nur erlaubt, wenn eine bestehende
+    Bot-Position vorhanden ist.
+
+    Bevorzuge SELL, wenn:
+
+    - Ein bestätigter Abwärtstrend erkennbar ist.
+    - Eine negative Trendumkehr vorliegt.
+    - Mehrere Kerzen eine negative Entwicklung zeigen.
+    - Niedrigere Hochs und niedrigere Tiefs entstehen.
+    - Ein bisheriger Aufwärtstrend deutlich an Stärke verliert.
+    - Ein wichtiger Unterstützungsbereich unterschritten wird.
+    - Die gleitenden Durchschnitte eine negative
+      Entwicklung bestätigen.
+    - Das Handelsvolumen eine negative Bewegung unterstützt.
+
+    Vermeide SELL, wenn:
+
+    - Nur eine einzelne negative Kerze vorliegt.
+    - Es sich um normale kurzfristige Schwankungen handelt.
+    - Der übergeordnete Aufwärtstrend weiterhin stabil ist.
+    - Keine negative Trendumkehr bestätigt wurde.
+
+    Ein Verkauf zur Verlustbegrenzung ist auch
+    bei einer Position im Minus zulässig.
+
+    Der Einstiegspreis ist nicht bekannt.
+    Behaupte deshalb nicht, dass die Position
+    aktuell profitabel oder unprofitabel ist.
+
+    ==================================
+    HOLD-REGELN
+    ==================================
+
+    Entscheide HOLD, wenn:
+
+    - Kein eindeutiger Trend erkennbar ist.
+    - Die Signale widersprüchlich sind.
+    - Der Markt eine Seitwärtsbewegung zeigt.
+    - Die Kursbewegung nicht bestätigt wurde.
+    - Die Volatilität ungewöhnlich hoch ist.
+    - Das Risiko nicht ausreichend eingeschätzt werden kann.
+    - Keine nachvollziehbare Handelsentscheidung möglich ist.
+    - Die Konfidenz unter {MIN_CONFIDENCE} liegt.
+
+    HOLD ist die Standardentscheidung bei Unsicherheit.
+
+    ==================================
+    VERBINDLICHE REGELN
+    ==================================
+
+    - Ohne bestehende Position niemals SELL.
+    - Mit bestehender Position niemals BUY.
+    - Keine erfundenen Nachrichten.
+    - Keine erfundenen Marktdaten.
+    - Keine erfundenen technischen Indikatoren.
+    - Keine garantierten Gewinnprognosen.
+    - Bevorzuge Qualität statt Quantität der Trades.
+    - Erzwinge niemals eine Handelsentscheidung.
+    - Konfidenz muss zwischen 0.0 und 1.0 liegen.
+    - Konfidenz ist eine subjektive Einschätzung
+      und keine tatsächliche Gewinnwahrscheinlichkeit.
+    - Berücksichtige mögliche Handelsgebühren,
+      ohne konkrete Gebührenwerte zu erfinden.
+    - Behaupte keinen Trend außerhalb des
+      bereitgestellten historischen Zeitraums.
+
+    ==================================
+    ANTWORTFORMAT
+    ==================================
+
+    Antworte ausschließlich als gültiges JSON.
+    Verwende keine Markdown-Formatierung.
+
+    {{
+        "action": "HOLD",
+        "confidence": 0.50,
+        "reason": "Konkrete Begründung anhand der Marktdaten"
+    }}
+    """
+
+    # ======================================
+    # GEMINI-MODELLE
+    # ======================================
+
     models = [
-        os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite"),
-        os.getenv("GEMINI_FALLBACK_MODEL", "").strip(),
+        os.getenv(
+            "GEMINI_MODEL",
+            "gemini-3.1-flash-lite"
+        ).strip(),
+
+        os.getenv(
+            "GEMINI_FALLBACK_MODEL",
+            ""
+        ).strip(),
     ]
 
     response = None
 
-    # Modelle nacheinander ausprobieren
-    for model in dict.fromkeys(filter(None, models)):
-        try:
-            print(
-                f"Versuche Gemini-Modell: {model}",
-                flush=True,
+    # ======================================
+    # GEMINI-ANFRAGE
+    # ======================================
+
+    with genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(
+            timeout=15000
+        ),
+    ) as client:
+
+        for model in dict.fromkeys(filter(None, models)):
+
+            # API-Wartezeit überprüfen
+            remaining = (
+                blocked_models.get(model, 0)
+                - time.monotonic()
             )
 
-            response = client.models.generate_content(
-                model=model,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    temperature=0.1,
-                ),
-            )
+            if remaining > 0:
 
-            if not response.text:
-                raise RuntimeError(
-                    f"{model} hat eine leere Antwort geliefert."
+                print(
+                    f"{model}: Noch "
+                    f"{math.ceil(remaining / 60)} Minuten "
+                    f"API-Wartezeit.",
+                    flush=True,
                 )
 
-            print(
-                f"Antwort von {model} erhalten.",
-                flush=True,
-            )
+                continue
 
-            break
+            try:
 
-        except errors.ServerError as exc:
-            if exc.code not in (500, 502, 503, 504):
+                print(
+                    f"Versuche Gemini-Modell: {model}",
+                    flush=True,
+                )
+
+                response = client.models.generate_content(
+                    model=model,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        temperature=0.1,
+                    ),
+                )
+
+                if not response.text:
+                    response = None
+                    continue
+
+                print(
+                    f"Antwort von {model} erhalten.",
+                    flush=True,
+                )
+
+                break
+
+            except errors.ClientError as exc:
+
+                response = None
+
+                if exc.code == 429:
+
+                    retry_delay = get_retry_delay(exc)
+
+                    blocked_models[model] = (
+                        time.monotonic() + retry_delay
+                    )
+
+                    print(
+                        f"{model}: API-Limit erreicht. "
+                        f"Wartezeit: "
+                        f"{math.ceil(retry_delay / 60)} Minuten.",
+                        flush=True,
+                    )
+
+                    continue
+
                 raise
 
-            print(
-                f"{model} momentan nicht erreichbar: {exc.code}",
-                flush=True,
-            )
+            except errors.ServerError as exc:
+
+                response = None
+
+                if exc.code not in (500, 502, 503, 504):
+                    raise
+
+                print(
+                    f"{model} momentan nicht erreichbar: "
+                    f"{exc.code}",
+                    flush=True,
+                )
+
+    # ======================================
+    # KEINE KI-ANTWORT
+    # ======================================
 
     if response is None:
-        raise RuntimeError(
-            "Alle konfigurierten Gemini-Modelle sind "
-            "momentan nicht erreichbar. Keine Handelsentscheidung."
+        return hold_response(
+            "Keine Gemini-Analyse verfügbar."
         )
 
-    # JSON-Antwort verarbeiten
+    # ======================================
+    # JSON VERARBEITEN
+    # ======================================
+
     try:
+
         result = json.loads(response.text)
 
-    except json.JSONDecodeError as exc:
-        raise RuntimeError(
-            "Gemini hat kein gültiges JSON zurückgegeben."
-        ) from exc
+    except json.JSONDecodeError:
 
-    if not isinstance(result, dict):
-        raise ValueError(
-            "Gemini-Antwort muss ein JSON-Objekt sein."
+        return hold_response(
+            "Ungültige JSON-Antwort von Gemini."
         )
 
-    # Handelsentscheidung validieren
-    action = result.get("action", "HOLD")
+    if not isinstance(result, dict):
+
+        return hold_response(
+            "Ungültiges Antwortformat."
+        )
+
+    # ======================================
+    # HANDELSSIGNAL VALIDIEREN
+    # ======================================
+
+    action = str(
+        result.get("action", "HOLD")
+    ).strip().upper()
+
+    reason = str(
+        result.get("reason", "")
+    ).strip()
 
     if action not in ALLOWED_ACTIONS:
-        raise ValueError(
-            f"Ungültige KI-Entscheidung: {action}"
+
+        return hold_response(
+            "Ungültige KI-Entscheidung."
         )
 
     try:
-        confidence = float(result.get("confidence", 0))
-    except (TypeError, ValueError) as exc:
-        raise ValueError(
-            "Ungültiger Konfidenzwert."
-        ) from exc
 
-    if not 0 <= confidence <= 1:
-        raise ValueError(
-            "Konfidenzwert muss zwischen 0 und 1 liegen."
+        confidence = float(
+            result.get("confidence", 0)
         )
 
-    # Sicherheitsregeln
-    if action == "SELL" and not has_position:
+    except (TypeError, ValueError):
+
+        confidence = 0.0
+
+    if not math.isfinite(confidence):
+        confidence = 0.0
+
+    if not 0 <= confidence <= 1:
+        confidence = 0.0
+
+    # ======================================
+    # SICHERHEITSREGELN
+    # ======================================
+
+    if confidence < MIN_CONFIDENCE:
+
         action = "HOLD"
 
-    if action == "BUY" and has_position:
+        reason = (
+            "Konfidenz zu niedrig: " + reason
+        )
+
+    if action == "SELL" and not has_position:
+
         action = "HOLD"
+
+        reason = (
+            "Keine bestehende Position vorhanden."
+        )
+
+    if action == "BUY" and has_position:
+
+        action = "HOLD"
+
+        reason = (
+            "Eine Position ist bereits vorhanden."
+        )
+
+    # ======================================
+    # ERGEBNIS
+    # ======================================
+
+    print(
+        f"{symbol}: "
+        f"KI={action} | "
+        f"Konfidenz={confidence:.2f} | "
+        f"Begründung={reason}",
+        flush=True,
+    )
 
     return {
         "action": action,
         "confidence": confidence,
-        "reason": str(result.get("reason", ""))[:300],
+        "reason": reason[:300],
     }
