@@ -170,7 +170,7 @@ class BinanceDemo:
     # Abgeschlossene Minutenkerzen
     # ----------------------------------------
 
-    def closed_minute_candles(self, symbol, limit=30):
+    def closed_minute_candles(self, symbol, limit=200):
         """Lädt ausschließlich abgeschlossene 1-Minuten-Kerzen."""
 
         rows = self.klines(
