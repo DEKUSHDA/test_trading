@@ -35,23 +35,32 @@ class BinanceDemo:
             )
 
         self.session = requests.Session()
+
         self.session.headers.update({
             "X-MBX-APIKEY": self.key
         })
 
+    # ========================================
+    # API-ANFRAGEN
+    # ========================================
+
     def request(self, method, endpoint, params=None, signed=False):
+
         params = dict(params or {})
 
         if signed:
+
             try:
                 server = self.session.get(
                     BASE_URL + "/api/v3/time",
                     timeout=12
                 )
+
                 server.raise_for_status()
                 server_time = server.json()["serverTime"]
 
             except requests.RequestException as exc:
+
                 raise BinanceError(
                     "Binance-Serverzeit konnte nicht geladen werden"
                 ) from exc
@@ -68,6 +77,7 @@ class BinanceDemo:
             ).hexdigest()
 
         try:
+
             response = self.session.request(
                 method,
                 BASE_URL + endpoint,
@@ -76,9 +86,11 @@ class BinanceDemo:
             )
 
             response.raise_for_status()
+
             return response.json()
 
         except requests.RequestException as exc:
+
             detail = getattr(
                 getattr(exc, "response", None),
                 "text",
@@ -90,11 +102,12 @@ class BinanceDemo:
                 f"{detail[:300] or type(exc).__name__}"
             ) from exc
 
-    # ----------------------------------------
-    # Kontoinformationen
-    # ----------------------------------------
+    # ========================================
+    # KONTOINFORMATIONEN
+    # ========================================
 
     def account(self):
+
         return self.request(
             "GET",
             "/api/v3/account",
@@ -102,6 +115,7 @@ class BinanceDemo:
         )
 
     def balances(self):
+
         return {
             item["asset"]: {
                 "free": Decimal(item["free"]),
@@ -110,11 +124,12 @@ class BinanceDemo:
             for item in self.account()["balances"]
         }
 
-    # ----------------------------------------
-    # Aktueller Marktpreis
-    # ----------------------------------------
+    # ========================================
+    # AKTUELLER MARKTPREIS
+    # ========================================
 
     def ticker(self, symbol):
+
         result = self.request(
             "GET",
             "/api/v3/ticker/price",
@@ -123,14 +138,54 @@ class BinanceDemo:
 
         return Decimal(result["price"])
 
-    # ----------------------------------------
-    # Allgemeiner Kerzenabruf
-    # ----------------------------------------
+    # ========================================
+    # BINANCE-SERVERZEIT
+    # ========================================
 
-    def klines(self, symbol, interval="1h", limit=120):
+    def server_time(self):
+
+        result = self.request(
+            "GET",
+            "/api/v3/time"
+        )
+
+        return int(result["serverTime"])
+
+    # ========================================
+    # ALLGEMEINER KERZENABRUF
+    # ========================================
+
+    def klines(self, symbol, interval="1h", limit=201):
+
         """Lädt historische Kerzen von Binance Spot Demo."""
 
+        allowed_intervals = {
+            "1s",
+            "1m",
+            "3m",
+            "5m",
+            "15m",
+            "30m",
+            "1h",
+            "2h",
+            "4h",
+            "6h",
+            "8h",
+            "12h",
+            "1d",
+            "3d",
+            "1w",
+            "1M",
+        }
+
+        if interval not in allowed_intervals:
+
+            raise ValueError(
+                f"Ungültiges Kerzenintervall: {interval}"
+            )
+
         if not 1 <= limit <= 1000:
+
             raise ValueError(
                 "limit muss zwischen 1 und 1000 liegen"
             )
@@ -145,57 +200,122 @@ class BinanceDemo:
             }
         )
 
-    # ----------------------------------------
-    # Abgeschlossene Tageskerzen
-    # ----------------------------------------
+    # ========================================
+    # ABGESCHLOSSENE KERZEN
+    # ========================================
 
-    def closed_daily_candles(self, symbol, limit=120):
-        """Lädt ausschließlich abgeschlossene Tageskerzen."""
+    def closed_candles(
+        self,
+        symbol,
+        interval="1h",
+        limit=200
+    ):
 
+        """Lädt ausschließlich abgeschlossene Kerzen."""
+
+        if not 1 <= limit <= 999:
+
+            raise ValueError(
+                "limit muss zwischen 1 und 999 liegen"
+            )
+
+        # Serverzeit vor dem Kerzenabruf ermitteln.
+        now_ms = self.server_time()
+
+        # Eine zusätzliche Kerze abrufen, da die
+        # aktuellste Kerze noch geöffnet sein kann.
         rows = self.klines(
             symbol,
-            interval="1d",
-            limit=limit
-        )
-
-        now_ms = int(time.time() * 1000)
-
-        return [
-            row
-            for row in rows
-            if int(row[6]) < now_ms
-        ]
-
-    # ----------------------------------------
-    # Abgeschlossene Minutenkerzen
-    # ----------------------------------------
-
-    def closed_minute_candles(self, symbol, limit=200):
-        """Lädt ausschließlich abgeschlossene 1-Minuten-Kerzen."""
-
-        rows = self.klines(
-            symbol,
-            interval="1h",
+            interval=interval,
             limit=limit + 1
         )
 
-        # Die letzte Kerze kann noch offen sein.
-        # Deshalb wird anhand der Schlusszeit gefiltert.
-        now_ms = int(time.time() * 1000)
-
+        # Noch nicht abgeschlossene Kerzen entfernen.
         closed_rows = [
             row
             for row in rows
             if int(row[6]) < now_ms
         ]
 
-        return closed_rows[-limit:]
+        # Chronologische Reihenfolge sicherstellen.
+        closed_rows.sort(
+            key=lambda row: int(row[6])
+        )
 
-    # ----------------------------------------
-    # Binance-Handelsregeln
-    # ----------------------------------------
+        # Nur die gewünschte Anzahl zurückgeben.
+        closed_rows = closed_rows[-limit:]
+
+        print(
+            f"{symbol}: {len(closed_rows)} "
+            f"abgeschlossene Kerzen geladen "
+            f"| Intervall: {interval}",
+            flush=True
+        )
+
+        return closed_rows
+
+    # ========================================
+    # ABGESCHLOSSENE STUNDENKERZEN
+    # ========================================
+
+    def closed_hourly_candles(self, symbol, limit=200):
+
+        """Lädt 200 abgeschlossene Stundenkerzen."""
+
+        return self.closed_candles(
+            symbol,
+            interval="1h",
+            limit=limit
+        )
+
+    # ========================================
+    # ABGESCHLOSSENE MINUTENKERZEN
+    # ========================================
+
+    def closed_minute_candles(self, symbol, limit=30):
+
+        """Lädt abgeschlossene Minutenkerzen."""
+
+        return self.closed_candles(
+            symbol,
+            interval="1m",
+            limit=limit
+        )
+
+    # ========================================
+    # ABGESCHLOSSENE TAGESKERZEN
+    # ========================================
+
+    def closed_daily_candles(self, symbol, limit=120):
+
+        """Lädt abgeschlossene Tageskerzen."""
+
+        return self.closed_candles(
+            symbol,
+            interval="1d",
+            limit=limit
+        )
+
+    # ========================================
+    # ABGESCHLOSSENE 4-STUNDEN-KERZEN
+    # ========================================
+
+    def closed_four_hour_candles(self, symbol, limit=200):
+
+        """Lädt abgeschlossene 4-Stunden-Kerzen."""
+
+        return self.closed_candles(
+            symbol,
+            interval="4h",
+            limit=limit
+        )
+
+    # ========================================
+    # BINANCE-HANDELSREGELN
+    # ========================================
 
     def rules(self, symbol):
+
         info = self.request(
             "GET",
             "/api/v3/exchangeInfo",
@@ -206,6 +326,7 @@ class BinanceDemo:
             info.get("status") != "TRADING"
             or not info.get("isSpotTradingAllowed", False)
         ):
+
             raise BinanceError(
                 f"{symbol} ist nicht für Spot-Handel freigegeben"
             )
@@ -215,11 +336,12 @@ class BinanceDemo:
             for item in info["filters"]
         }
 
-    # ----------------------------------------
-    # Kauf validieren
-    # ----------------------------------------
+    # ========================================
+    # KAUF VALIDIEREN
+    # ========================================
 
     def validate_buy(self, symbol, usdt):
+
         filters = self.rules(symbol)
 
         minimum = Decimal(
@@ -230,32 +352,40 @@ class BinanceDemo:
         )
 
         if usdt < minimum:
+
             raise BinanceError(
                 f"Kaufbetrag {usdt} USDT kleiner "
                 f"als Mindestwert {minimum}"
             )
 
-    # ----------------------------------------
-    # Verkaufsmenge berechnen
-    # ----------------------------------------
+    # ========================================
+    # VERKAUFSMENGE BERECHNEN
+    # ========================================
 
     def sell_quantity(self, symbol, quantity, price):
+
         filters = self.rules(symbol)
 
         lot = filters.get("MARKET_LOT_SIZE", {})
 
         if Decimal(lot.get("stepSize", "0")) == 0:
+
             lot = filters.get("LOT_SIZE", {})
 
-        step = Decimal(lot.get("stepSize", "0"))
+        step = Decimal(
+            lot.get("stepSize", "0")
+        )
 
         if step:
+
             qty = (
                 quantity / step
             ).to_integral_value(
                 rounding=ROUND_DOWN
             ) * step
+
         else:
+
             qty = quantity
 
         min_qty = Decimal(
@@ -279,6 +409,7 @@ class BinanceDemo:
             or qty > max_qty
             or qty * price < minimum
         ):
+
             raise BinanceError(
                 f"Verkauf nicht möglich: Menge {qty}, "
                 f"geschätzter Wert {qty * price} USDT. "
@@ -287,9 +418,9 @@ class BinanceDemo:
 
         return qty
 
-    # ----------------------------------------
-    # Market-Order senden
-    # ----------------------------------------
+    # ========================================
+    # MARKET-ORDER SENDEN
+    # ========================================
 
     def place_market(
         self,
@@ -299,8 +430,12 @@ class BinanceDemo:
         quote_usdt=None,
         quantity=None
     ):
+
         if side not in ("BUY", "SELL"):
-            raise ValueError("Ungültige Orderrichtung")
+
+            raise ValueError(
+                "Ungültige Orderrichtung"
+            )
 
         params = {
             "symbol": symbol,
@@ -311,14 +446,22 @@ class BinanceDemo:
         }
 
         if side == "BUY":
+
             if quote_usdt is None:
-                raise ValueError("BUY benötigt quote_usdt")
+
+                raise ValueError(
+                    "BUY benötigt quote_usdt"
+                )
 
             params["quoteOrderQty"] = str(quote_usdt)
 
         else:
+
             if quantity is None:
-                raise ValueError("SELL benötigt quantity")
+
+                raise ValueError(
+                    "SELL benötigt quantity"
+                )
 
             params["quantity"] = format(
                 Decimal(str(quantity)),
@@ -332,11 +475,12 @@ class BinanceDemo:
             signed=True
         )
 
-    # ----------------------------------------
-    # Orderstatus prüfen
-    # ----------------------------------------
+    # ========================================
+    # ORDERSTATUS PRÜFEN
+    # ========================================
 
     def order_by_client_id(self, symbol, client_id):
+
         return self.request(
             "GET",
             "/api/v3/order",
