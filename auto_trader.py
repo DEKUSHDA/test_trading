@@ -33,7 +33,7 @@ STOP_LOSS = Decimal("0.03")
 TAKE_PROFIT = Decimal("0.06")
 
 INTERVAL_SECONDS = 600
-MIN_AI_CONFIDENCE = Decimal("0.80")
+MIN_AI_CONFIDENCE = Decimal("0.65")
 AI_CANDLE_COUNT = 200
 AI_CANDLE_INTERVAL = "1h"
 last_ai_analysis = {}
