@@ -172,7 +172,7 @@ def analyze_market(symbol, candles, has_position=False):
     MARKTDATEN
     Symbol: {symbol}
     Bestehende Bot-Position: {has_position}
-    Anzahl abgeschlossener Zehnminutenkerzen: {len(market_data)}
+    Anzahl abgeschlossener Fünfminutenkerzen: {len(market_data)}
     Berechnete Marktindikatoren: {json.dumps(market_summary)}
     Historische Marktdaten: {json.dumps(market_data)}
     Die Kerzen sind chronologisch sortiert; die letzte ist die
@@ -180,7 +180,7 @@ def analyze_market(symbol, candles, has_position=False):
 
     MARKTANALYSE
     Prüfe insbesondere die letzten 3, 6, 12 und 24 Kerzen
-    (30 Minuten, 1 Stunde, 2 Stunden und 4 Stunden).
+    (15 Minuten, 30 Minuten, 1 Stunde und 2 Stunden).
     Analysiere Momentum, Volumen, höhere oder niedrigere Hochs
     und Tiefs, Unterstützung, Widerstand, Ausbrüche, Erholungen,
     Volatilität und mögliche Fehlsignale.
