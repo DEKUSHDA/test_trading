@@ -77,6 +77,7 @@ def analyze_market(symbol, candles, has_position=False):
 
     market_data = [
         {
+             "open": float(c.open),
             "close": float(c.close),
             "high": float(c.high),
             "low": float(c.low),
