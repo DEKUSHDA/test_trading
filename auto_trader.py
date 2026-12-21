@@ -16,7 +16,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from ai_strategy import analyze_market
+from ai_strategy import CANDLE_COUNT, analyze_market
 from binance_demo import BinanceDemo
 from bot_state import State
 from strategy.models import Candle
@@ -33,9 +33,7 @@ STOP_LOSS = Decimal("0.03")
 TAKE_PROFIT = Decimal("0.06")
 
 INTERVAL_SECONDS = 600
-MIN_AI_CONFIDENCE = Decimal("0.80")
-AI_CANDLE_COUNT = 200
-AI_CANDLE_INTERVAL = "1h"
+FIVE_MINUTES_MS = 5 * 60 * 1000
 last_ai_analysis = {}
 
 
@@ -59,6 +57,38 @@ def to_candles(rows, symbol):
         )
         for row in rows
     ]
+
+
+def load_ai_candles(api, symbol):
+    rows = api.klines(symbol, interval="5m", limit=2 * CANDLE_COUNT + 2)
+    now_ms = int(time.time() * 1000)
+    interval_ms = 2 * FIVE_MINUTES_MS
+    latest_end = now_ms // interval_ms * interval_ms
+    by_open = {
+        int(row[0]): row for row in rows
+        if int(row[6]) == int(row[0]) + FIVE_MINUTES_MS - 1
+        and int(row[6]) < now_ms
+    }
+
+    candles = []
+    for start in range(latest_end - CANDLE_COUNT * interval_ms, latest_end, interval_ms):
+        first = by_open.get(start)
+        second = by_open.get(start + FIVE_MINUTES_MS)
+        if first is None or second is None:
+            raise ValueError(f"{symbol}: Unvollständige Zehnminutenkerze ab {start} ms UTC.")
+
+        per_half = (first, second)
+        candles.append(Candle(
+            symbol=symbol,
+            timestamp=datetime.fromtimestamp(int(second[6]) / 1000, tz=timezone.utc),
+            open=float(first[1]),
+            high=max(float(row[2]) for row in per_half),
+            low=min(float(row[3]) for row in per_half),
+            close=float(second[4]),
+            volume=sum(float(row[5]) for row in per_half),
+        ))
+
+    return candles
 
 
 def summary(api):
@@ -321,28 +351,12 @@ def cycle_ai(api, state, execute):
 
             position = state.position(symbol)
 
-            # 201 Kerzen abrufen, laufende Kerze herausfiltern.
-            rows = api.klines(
-                symbol, interval=AI_CANDLE_INTERVAL,
-                limit=AI_CANDLE_COUNT + 1,
-            )
-            now_ms = int(time.time() * 1000)
-            rows = sorted(
-                (row for row in rows if int(row[6]) < now_ms),
-                key=lambda row: int(row[6]),
-            )[-AI_CANDLE_COUNT:]
-
-            if len(rows) < AI_CANDLE_COUNT:
-                print(f"{symbol}: Zu wenige Kerzen: {len(rows)}/{AI_CANDLE_COUNT}")
-                continue
-
-            last_closed = int(rows[-1][6])
+            candles = load_ai_candles(api, symbol)
+            last_closed = round(candles[-1].timestamp.timestamp() * 1000)
             analysis_key = (last_closed, bool(position))
             if last_ai_analysis.get(symbol) == analysis_key:
-                print(f"{symbol}: Stundenkerze bereits analysiert.")
+                print(f"{symbol}: Zehnminutenkerze bereits analysiert.")
                 continue
-
-            candles = to_candles(rows, symbol)
 
             decision = analyze_market(
                 symbol=symbol,
@@ -369,12 +383,6 @@ def cycle_ai(api, state, execute):
                 print(f"{symbol}: Keine Order.")
                 continue
 
-            # KI-Konfidenz ist kein statistisch kalibrierter Gewinnindikator.
-            # Niedrige Werte werden vorsichtshalber verworfen.
-            if Decimal(str(confidence)) < MIN_AI_CONFIDENCE:
-                print(f"{symbol}: Konfidenz unter {MIN_AI_CONFIDENCE}, keine Order.")
-                continue
-
             if action == "SELL":
                 if position:
                     trade(
@@ -390,13 +398,12 @@ def cycle_ai(api, state, execute):
                 if position:
                     continue
 
-                last_closed = int(rows[-1][6])
                 last_bought = state.last_signal(symbol)
 
                 if last_closed <= last_bought:
                     print(
                         f"{symbol}: BUY für diese "
-                        "Stundenkerze bereits verarbeitet."
+                        "Zehnminutenkerze bereits verarbeitet."
                     )
                     continue
 

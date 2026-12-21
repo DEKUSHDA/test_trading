@@ -10,7 +10,7 @@ class Candle:
     high: float
     low: float
     close: float
-    volume: int
+    volume: float
 
 
 @dataclass(frozen=True)

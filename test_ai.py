@@ -3,7 +3,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from binance_demo import BinanceDemo
-from auto_trader import to_candles
+from auto_trader import load_ai_candles
 from ai_strategy import analyze_market
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
@@ -17,8 +17,7 @@ for symbol in ("BTCUSDT", "ETHUSDT", "SOLUSDT"):
 
     try:
         print("Lade Binance-Marktdaten ...", flush=True)
-        rows = api.closed_daily_candles(symbol)
-        candles = to_candles(rows, symbol)
+        candles = load_ai_candles(api, symbol)
 
         print(f"{len(candles)} Kerzen geladen.", flush=True)
         print("Sende Daten an Gemini ...", flush=True)

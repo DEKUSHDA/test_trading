@@ -15,8 +15,6 @@ load_dotenv()
 # KONFIGURATION
 # ==========================================
 
-ALLOWED_ACTIONS = {"BUY", "SELL", "HOLD"}
-
 MIN_CONFIDENCE = 0.65
 
 # Anzahl historischer Kerzen
@@ -163,6 +161,7 @@ def analyze_market(symbol, candles, has_position=False):
     # PROMPT FÜR GEMINI
     # ======================================
 
+    candidate = "SELL" if has_position else "BUY"
     prompt = f"""
     Du bist ein aktiver, chancenorientierter Marktanalyst für
     algorithmischen Kryptowährungshandel in Binance Spot Demo.
@@ -185,11 +184,9 @@ def analyze_market(symbol, candles, has_position=False):
     und Tiefs, Unterstützung, Widerstand, Ausbrüche, Erholungen,
     Volatilität und mögliche Fehlsignale.
     SMA 20, 50 und 200 dienen als Kontext, nicht als Pflichtfilter.
-    Ein übergeordneter Abwärtstrend oder Seitwärtsmarkt allein
-    ist kein Grund für HOLD. Prüfe auch kurzfristige Chancen.
+    Prüfe auch kurzfristige Chancen im Abwärtstrend oder Seitwärtsmarkt.
 
     BUY
-    Nur ohne bestehende Bot-Position erlaubt.
     Bevorzuge BUY bei nachvollziehbaren positiven Signalen:
     - Zunehmendes positives Momentum.
     - Erholung nach einem Rückgang mit erkennbarer Stabilisierung.
@@ -203,7 +200,6 @@ def analyze_market(symbol, candles, has_position=False):
     ohne nachvollziehbares positives Signal.
 
     SELL
-    Nur mit bestehender Bot-Position erlaubt.
     Bevorzuge SELL bei erkennbarer Verschlechterung, etwa
     negativem Momentum, scheiterndem Ausbruch, Bruch einer
     Unterstützung oder nachlassendem Aufwärtstrend mit Umkehrsignalen.
@@ -213,14 +209,12 @@ def analyze_market(symbol, candles, has_position=False):
     Der Einstiegspreis ist unbekannt. Behaupte daher keinen Gewinn
     oder Verlust der Position.
 
-    HOLD
-    Halte bestehende Positionen, solange die Marktdaten dafür sprechen.
-    Wähle HOLD, wenn keine nachvollziehbare Chance besteht,
-    Risiken überwiegen oder die Konfidenz unter {MIN_CONFIDENCE} liegt.
-    Erzwinge keine Transaktion und erfinde keine Signale.
-
     VERBINDLICHE REGELN
-    Ohne Position niemals SELL, mit Position niemals BUY.
+    Bewerte ausschließlich {candidate} und gib es als "action" zurück.
+    Gib unter "confidence" an, wie stark die Daten diese Aktion stützen.
+    Wenn keine nachvollziehbare Chance besteht oder die Risiken überwiegen,
+    setze die Konfidenz unter {MIN_CONFIDENCE}; der Bot entscheidet dann HOLD.
+    Erfinde keine Signale und erhöhe die Konfidenz nicht, um eine Order auszulösen.
     Verwende ausschließlich die bereitgestellten Marktdaten.
     Erfinde keine Nachrichten, Indikatoren oder Gebührenwerte.
     Berücksichtige mögliche Gebühren und Verlustrisiken.
@@ -231,7 +225,7 @@ def analyze_market(symbol, candles, has_position=False):
     ANTWORTFORMAT
     Antworte ausschließlich als gültiges JSON ohne Markdown:
     {{
-        "action": "HOLD",
+        "action": "{candidate}",
         "confidence": 0.50,
         "reason": "Konkrete Begründung anhand der Marktdaten"
     }}
@@ -297,6 +291,15 @@ def analyze_market(symbol, candles, has_position=False):
                     contents=prompt,
                     config=types.GenerateContentConfig(
                         response_mime_type="application/json",
+                        response_schema={
+                            "type": "OBJECT",
+                            "properties": {
+                                "action": {"type": "STRING", "enum": [candidate]},
+                                "confidence": {"type": "NUMBER"},
+                                "reason": {"type": "STRING"},
+                            },
+                            "required": ["action", "confidence", "reason"],
+                        },
                         temperature=0.1,
                     ),
                 )
@@ -382,18 +385,12 @@ def analyze_market(symbol, candles, has_position=False):
     # ======================================
 
     action = str(
-        result.get("action", "HOLD")
+        result.get("action", "")
     ).strip().upper()
 
     reason = str(
         result.get("reason", "")
     ).strip()
-
-    if action not in ALLOWED_ACTIONS:
-
-        return hold_response(
-            "Ungültige KI-Entscheidung."
-        )
 
     try:
 
@@ -415,41 +412,19 @@ def analyze_market(symbol, candles, has_position=False):
     # SICHERHEITSREGELN
     # ======================================
 
-    if confidence < MIN_CONFIDENCE:
-
-        action = "HOLD"
-
-        reason = (
-            "Konfidenz zu niedrig: " + reason
-        )
-
-    if action == "SELL" and not has_position:
-
-        action = "HOLD"
-
-        reason = (
-            "Keine bestehende Position vorhanden."
-        )
-
-    if action == "BUY" and has_position:
-
-        action = "HOLD"
-
-        reason = (
-            "Eine Position ist bereits vorhanden."
-        )
-
-    # ======================================
-    # ERGEBNIS
-    # ======================================
-
     print(
         f"{symbol}: "
-        f"KI={action} | "
-        f"Konfidenz={confidence:.2f} | "
-        f"Begründung={reason}",
+        f"Gemini-Vorschlag={action or '(fehlt)'} | "
+        f"Konfidenz={confidence}",
         flush=True,
     )
+
+    if action != candidate:
+        return hold_response(f"Ungültige KI-Entscheidung: {candidate} erwartet.")
+
+    if confidence < MIN_CONFIDENCE:
+        action = "HOLD"
+        reason = "Konfidenz zu niedrig: " + reason
 
     return {
         "action": action,

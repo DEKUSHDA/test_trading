@@ -4,6 +4,11 @@ python auto_trader.py once --ai --execute-demo -- Einmaliger Test mit Binance De
 
 python auto_trader.py run --ai --execute-demo -- Dauerhaft laufen lassen
 
+Die KI analysiert 200 abgeschlossene 10-Minuten-Kerzen aus je zwei
+Binance-5-Minuten-Kerzen. Ohne Position bewertet Gemini BUY, mit Position SELL.
+Unter 0,65 wird das Signal zu HOLD; ab 0,65 kann die Order ausgeführt werden.
+Ungültige Antworten lösen keine Order aus. Stop-Loss und Take-Profit bleiben unabhängig.
+
 python test_all_orders.py --execute-demo -- Test , jeder Order wird hingeschickt
 
 python -m streamlit run balance_dashboard.py-- Dashboard aufrufen
