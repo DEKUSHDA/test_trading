@@ -13,6 +13,14 @@ Die Telegram-Kontostandsübersicht zeigt freie Bestände je Bot-Währung.
 Der Gesamtkontostand ist ein USDT-Schätzwert aller freien und gesperrten Bestände
 zu aktuellen Binance-Kursen. Fehlt ein Kurs, wird kein Teilbetrag als Gesamtwert angezeigt.
 
+Im Dauerlauf mit --execute-demo sendet der Bot ab 00:05 Uhr (Europe/Berlin)
+einen Telegram-Bericht für den Vortag. Er zählt realisierte Gewinne und Verluste
+aus gespeicherten, vollständig ausgeführten Bot-Verkäufen nach Gebühren.
+Offene Positionen werden nicht bewertet. Fehlende Einstandsdaten oder Gebühren
+in einer nicht bewertbaren Drittwährung werden ausdrücklich ausgewiesen.
+Auf Railway muss bot_data auf einem persistenten Volume liegen, damit die
+Orderdaten und der Versandstatus einen Neustart oder ein Deployment überstehen.
+
 python test_all_orders.py --execute-demo -- Test , jeder Order wird hingeschickt
 
 python -m streamlit run balance_dashboard.py-- Dashboard aufrufen

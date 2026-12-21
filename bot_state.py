@@ -12,6 +12,7 @@ class State:
         self.db.execute('CREATE TABLE IF NOT EXISTS processed (symbol TEXT PRIMARY KEY, candle_time INTEGER NOT NULL)')
         self.db.execute('CREATE TABLE IF NOT EXISTS ai_checks (symbol TEXT NOT NULL, has_position INTEGER NOT NULL, candle_time INTEGER NOT NULL, action TEXT NOT NULL, PRIMARY KEY(symbol, has_position))')
         self.db.execute('CREATE TABLE IF NOT EXISTS orders (client_id TEXT PRIMARY KEY, symbol TEXT NOT NULL, side TEXT NOT NULL, status TEXT NOT NULL, response TEXT)')
+        self.db.execute('CREATE TABLE IF NOT EXISTS daily_reports (day TEXT PRIMARY KEY)')
         self.db.commit()
 
     def position(self, symbol):
@@ -63,3 +64,17 @@ class State:
         return self.db.execute(
             "SELECT client_id,symbol,side,status FROM orders WHERE status NOT IN ('FILLED','CANCELED','REJECTED','EXPIRED')"
         ).fetchall()
+
+    def filled_orders(self):
+        return self.db.execute(
+            "SELECT symbol, side, response FROM orders WHERE status = 'FILLED' ORDER BY rowid"
+        )
+
+    def daily_report_sent(self, day):
+        return self.db.execute(
+            'SELECT 1 FROM daily_reports WHERE day = ?', (day.isoformat(),)
+        ).fetchone() is not None
+
+    def mark_daily_report_sent(self, day):
+        with self.db:
+            self.db.execute('INSERT INTO daily_reports VALUES (?)', (day.isoformat(),))

@@ -19,6 +19,7 @@ from dotenv import load_dotenv
 from ai_strategy import CANDLE_COUNT, analyze_market
 from binance_demo import BalanceValuationError, BinanceDemo
 from bot_state import State
+from daily_report import send_due_daily_report
 from strategy.models import Candle
 from strategy.rules import generate_signals
 from telegram_alerts import send_alert
@@ -603,14 +604,16 @@ def main():
         print("Bot gestartet. Abbruch mit Strg+C.")
 
         try:
+            next_cycle = time.monotonic()
             while True:
-                selected_cycle(
-                    api,
-                    state,
-                    args.execute_demo
-                )
+                if args.execute_demo:
+                    send_due_daily_report(state, datetime.now(timezone.utc))
+                if time.monotonic() >= next_cycle:
+                    selected_cycle(api, state, args.execute_demo)
+                    next_cycle = time.monotonic() + INTERVAL_SECONDS
 
-                time.sleep(INTERVAL_SECONDS)
+                remaining = max(0, next_cycle - time.monotonic())
+                time.sleep(min(60, remaining) if args.execute_demo else remaining)
 
         except KeyboardInterrupt:
             print("\nBot beendet.")
