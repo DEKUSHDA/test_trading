@@ -17,7 +17,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from ai_strategy import CANDLE_COUNT, analyze_market
-from binance_demo import BinanceDemo
+from binance_demo import BalanceValuationError, BinanceDemo
 from bot_state import State
 from strategy.models import Candle
 from strategy.rules import generate_signals
@@ -99,10 +99,14 @@ def summary(api):
         item = balances.get(asset)
 
         if item:
-            parts.append(
-                f'{asset}: frei {fmt(item["free"])} '
-                f'| gesperrt {fmt(item["locked"])}'
-            )
+            parts.append(f'{asset}: {fmt(item["free"])}')
+
+    try:
+        total = api.balance_value_usdt(balances)
+    except BalanceValuationError as exc:
+        parts.append(f"Gesamtkontostand: nicht verfügbar ({exc})")
+    else:
+        parts.append(f"Gesamtkontostand: ca. {total:.2f} USDT")
 
     return "\n".join(parts)
 
