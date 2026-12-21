@@ -10,6 +10,44 @@ from binance_demo import BinanceDemo, BinanceError
 from bot_state import State
 
 
+def test_summary_values_all_balances_but_only_shows_free_bot_assets():
+    client = object.__new__(BinanceDemo)
+    client.balances = lambda: {
+        "USDT": {"free": Decimal("100"), "locked": Decimal("5")},
+        "BTC": {"free": Decimal("0.001"), "locked": Decimal("0.001")},
+        "BNB": {"free": Decimal("0.25"), "locked": Decimal("0")},
+        "ETH": {"free": Decimal("0"), "locked": Decimal("0")},
+    }
+    prices = {"BTCUSDT": Decimal("50000"), "BNBUSDT": Decimal("50.04")}
+    client.ticker = prices.__getitem__
+
+    assert auto_trader.summary(client).splitlines() == [
+        "USDT: 100",
+        "BTC: 0.001",
+        "ETH: 0",
+        "Gesamtkontostand: ca. 217.51 USDT",
+    ]
+
+
+def test_summary_keeps_free_balances_if_total_cannot_be_valued():
+    client = object.__new__(BinanceDemo)
+    client.balances = lambda: {
+        "USDT": {"free": Decimal("100"), "locked": Decimal("0")},
+        "BTC": {"free": Decimal("0.001"), "locked": Decimal("0")},
+    }
+
+    def missing_price(symbol):
+        raise BinanceError("Kurs nicht verfügbar.")
+
+    client.ticker = missing_price
+
+    assert auto_trader.summary(client).splitlines() == [
+        "USDT: 100",
+        "BTC: 0.001",
+        "Gesamtkontostand: nicht verfügbar (BTC konnte nicht in USDT bewertet werden.)",
+    ]
+
+
 def test_filled_buy_fee_in_base():
     order = {'status': 'FILLED', 'executedQty': '0.01', 'cummulativeQuoteQty': '100',
              'fills': [{'commissionAsset': 'BTC', 'commission': '0.00001'}]}

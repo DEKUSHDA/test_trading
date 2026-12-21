@@ -22,6 +22,10 @@ class BinanceError(RuntimeError):
     pass
 
 
+class BalanceValuationError(BinanceError):
+    pass
+
+
 class BinanceDemo:
 
     def __init__(self):
@@ -123,6 +127,23 @@ class BinanceDemo:
             }
             for item in self.account()["balances"]
         }
+
+    def balance_value_usdt(self, balances) -> Decimal:
+        total = Decimal("0")
+        for asset, amounts in balances.items():
+            quantity = amounts["free"] + amounts["locked"]
+            if quantity <= 0:
+                continue
+            if asset == "USDT":
+                total += quantity
+                continue
+
+            try:
+                total += quantity * self.ticker(f"{asset}USDT")
+            except BinanceError as exc:
+                raise BalanceValuationError(f"{asset} konnte nicht in USDT bewertet werden.") from exc
+
+        return total
 
     # ========================================
     # AKTUELLER MARKTPREIS

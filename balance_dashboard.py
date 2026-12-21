@@ -2,12 +2,11 @@
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
-from decimal import Decimal
 
 import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
-from binance_demo import BinanceDemo
+from binance_demo import BalanceValuationError, BinanceDemo
 
 ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env")
@@ -29,27 +28,11 @@ def connect():
 
 
 def get_total_balance(api):
-    total = Decimal("0")
-
-    for asset, amounts in api.balances().items():
-        quantity = amounts["free"] + amounts["locked"]
-
-        if quantity <= 0:
-            continue
-
-        if asset == "USDT":
-            total += quantity
-        else:
-            try:
-                price = api.ticker(asset + "USDT")
-                total += quantity * price
-            except Exception:
-                st.warning(
-                    f"{asset} konnte nicht bewertet werden."
-                )
-                return None
-
-    return float(total)
+    try:
+        return float(api.balance_value_usdt(api.balances()))
+    except BalanceValuationError as exc:
+        st.warning(str(exc))
+        return None
 
 
 st.title("Trading Bot Dashboard")

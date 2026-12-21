@@ -9,6 +9,10 @@ Binance-5-Minuten-Kerzen. Ohne Position bewertet Gemini BUY, mit Position SELL.
 Unter 0,65 wird das Signal zu HOLD; ab 0,65 kann die Order ausgeführt werden.
 Ungültige Antworten lösen keine Order aus. Stop-Loss und Take-Profit bleiben unabhängig.
 
+Die Telegram-Kontostandsübersicht zeigt freie Bestände je Bot-Währung.
+Der Gesamtkontostand ist ein USDT-Schätzwert aller freien und gesperrten Bestände
+zu aktuellen Binance-Kursen. Fehlt ein Kurs, wird kein Teilbetrag als Gesamtwert angezeigt.
+
 python test_all_orders.py --execute-demo -- Test , jeder Order wird hingeschickt
 
 python -m streamlit run balance_dashboard.py-- Dashboard aufrufen
